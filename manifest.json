@@ -1,0 +1,12 @@
+{
+  "name": "Energía de una estación aislada",
+  "short_name": "Energía",
+  "description": "Paneles y baterías de una estación aislada (A19)",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F7F9FC",
+  "theme_color": "#13294B",
+  "lang": "es",
+  "icons": [ { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" } ]
+}
