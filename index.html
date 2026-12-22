@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg">
+  <meta name="theme-color" content="#13294B">
+  <title>Energía de una estación aislada (A19)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #F7F9FC; color: #13294B; margin: 0; padding: 16px; }
+    .container { max-width: 520px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    h1 { font-size: 1.3rem; margin-top: 0; border-bottom: 2px solid #F2B134; padding-bottom: 8px; }
+    h2 { font-size: 1.05rem; margin: 16px 0 8px; color: #1E40AF; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label { font-size: 0.85rem; display: flex; flex-direction: column; font-weight: 600; }
+    input { padding: 8px; border: 1px solid #CBD5E1; border-radius: 6px; font-size: 0.95rem; margin-top: 4px; }
+    button { width: 100%; background: #13294B; color: #fff; border: none; padding: 12px; border-radius: 8px; font-size: 1rem; font-weight: bold; margin-top: 16px; cursor: pointer; }
+    button:hover { background: #1E3A8A; }
+    .results { margin-top: 18px; background: #F1F5F9; padding: 14px; border-radius: 8px; font-size: 0.95rem; line-height: 1.6; }
+    .results strong { color: #13294B; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Dimensionado Estación Aislada</h1>
+    
+    <h2>Datos de entrada</h2>
+    <div class="grid">
+      <label>Consumo diario (Wh/día)<input type="number" id="energiaDia" value="24000"></label>
+      <label>Tensión sistema (V)<input type="number" id="tensionSistema" value="48"></label>
+      <label>HSP peor mes (h/día)<input type="number" step="0.1" id="hsp" value="3"></label>
+      <label>Rendimiento PR (0-1)<input type="number" step="0.01" id="pr" value="0.75"></label>
+      <label>Potencia panel (Wp)<input type="number" id="potPanel" value="265"></label>
+      <label>Paneles instalados<input type="number" id="panelesInst" value="20"></label>
+      <label>Días autonomía<input type="number" step="0.5" id="diasAutonomia" value="1.5"></label>
+      <label>Descarga DoD (0-1)<input type="number" step="0.05" id="dod" value="0.5"></label>
+      <label>Tensión vaso (V)<input type="number" id="vVaso" value="2"></label>
+      <label>Capacidad vaso (Ah)<input type="number" id="ahVaso" value="1500"></label>
+    </div>
+
+    <button onclick="actualizarResultados()">Calcular dimensionado</button>
+
+    <div class="results" id="salida">
+      Pulsa <strong>Calcular dimensionado</strong> para ver los resultados.
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // MÓDULO DE CÁLCULOS (Separado de la interfaz de usuario)
+    // =========================================================
+
+    /**
+     * Calcula la potencia pico y el número de paneles necesarios para cubrir el 100% del consumo.
+     */
+    function calcularFotovoltaicaNecesaria(energiaDia, hsp, pr, potPanel) {
+      const potPicoNecesaria = energiaDia / (hsp * pr);
+      const numPanelesNecesarios = Math.ceil(potPicoNecesaria / potPanel);
+      return { potPicoNecesaria, numPanelesNecesarios };
+    }
+
+    /**
+     * Calcula la energía producida por los paneles instalados y el porcentaje que cubren.
+     */
+    function calcularProduccionInstalada(panelesInst, potPanel, hsp, pr, energiaDia) {
+      const potPicoInstalada = panelesInst * potPanel;
+      const energiaProducida = potPicoInstalada * hsp * pr;
+      const porcentajeCubierto = (energiaProducida / energiaDia) * 100;
+      return { potPicoInstalada, energiaProducida, porcentajeCubierto };
+    }
+
+    /**
+     * Calcula la capacidad de baterías en Ah, vasos en serie y ramas en paralelo.
+     */
+    function calcularBancoBaterias(energiaDia, diasAutonomia, tensionSistema, dod, vVaso, ahVaso) {
+      const capacidadNecesariaAh = (energiaDia * diasAutonomia) / (tensionSistema * dod);
+      const vasosSerie = Math.ceil(tensionSistema / vVaso);
+      const ramasParalelo = Math.ceil(capacidadNecesariaAh / ahVaso);
+      const capacidadRealAh = ramasParalelo * ahVaso;
+      const energiaBancoWh = tensionSistema * capacidadRealAh;
+      const autonomiaRealDias = (energiaBancoWh * dod) / energiaDia;
+      return {
+        capacidadNecesariaAh,
+        vasosSerie,
+        ramasParalelo,
+        capacidadRealAh,
+        energiaBancoWh,
+        autonomiaRealDias
+      };
+    }
+
+    // =========================================================
+    // MÓDULO DE INTERFAZ (Lee datos del HTML y muestra salidas)
+    // =========================================================
+
+    /**
+     * Recoge los valores del formulario, llama a las funciones de cálculo y pinta el resultado.
+     */
+    function actualizarResultados() {
+      const eDia = parseFloat(document.getElementById('energiaDia').value);
+      const vSis = parseFloat(document.getElementById('tensionSistema').value);
+      const hsp = parseFloat(document.getElementById('hsp').value);
+      const pr = parseFloat(document.getElementById('pr').value);
+      const pPanel = parseFloat(document.getElementById('potPanel').value);
+      const nInst = parseFloat(document.getElementById('panelesInst').value);
+      const dias = parseFloat(document.getElementById('diasAutonomia').value);
+      const dod = parseFloat(document.getElementById('dod').value);
+      const vVaso = parseFloat(document.getElementById('vVaso').value);
+      const ahVaso = parseFloat(document.getElementById('ahVaso').value);
+
+      const fvNec = calcularFotovoltaicaNecesaria(eDia, hsp, pr, pPanel);
+      const fvInst = calcularProduccionInstalada(nInst, pPanel, hsp, pr, eDia);
+      const bat = calcularBancoBaterias(eDia, dias, vSis, dod, vVaso, ahVaso);
+
+      document.getElementById('salida').innerHTML = `
+        <strong>☀️ Campo fotovoltaico:</strong><br>
+        • Potencia necesaria (100% sol): ${(fvNec.potPicoNecesaria / 1000).toFixed(2)} kWp (${fvNec.numPanelesNecesarios} paneles)<br>
+        • Potencia instalada: ${(fvInst.potPicoInstalada / 1000).toFixed(2)} kWp (${nInst} paneles)<br>
+        • Energía diaria producida: ${(fvInst.energiaProducida / 1000).toFixed(2)} kWh/día<br>
+        • Consumo cubierto por el sol: <strong>${fvInst.porcentajeCubierto.toFixed(1)} %</strong><br><br>
+        <strong>🔋 Banco de baterías:</strong><br>
+        • Capacidad necesaria: ${bat.capacidadNecesariaAh.toFixed(0)} Ah<br>
+        • Configuración: <strong>${bat.vasosSerie} vasos en serie</strong> × <strong>${bat.ramasParalelo} rama(s) en paralelo</strong><br>
+        • Energía total del banco: ${(bat.energiaBancoWh / 1000).toFixed(1)} kWh (${bat.capacidadRealAh} Ah)<br>
+        • Autonomía real (DoD ${dod * 100}%): <strong>${bat.autonomiaRealDias.toFixed(2)} días</strong>
+      `;
+    }
+  </script>
+</body>
+</html>
